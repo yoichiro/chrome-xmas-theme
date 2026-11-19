@@ -88,20 +88,35 @@ def build_frame_image(output_path: Path, active: bool = True) -> None:
 
 
 def build_toolbar_image(output_path: Path) -> None:
-    """Generate a 256x120 pine-green toolbar PNG with a 3px crimson bottom ribbon."""
+    """Generate a seamless 256x120 pine-green toolbar PNG with holly berries and gold sparkles."""
     width, height = 256, 120
-    pine_green = (20, 83, 45)
-    crimson_highlight = (153, 27, 27)
-    crimson_ribbon = (185, 28, 28)
+    pine_green = (20, 83, 45, 255)
+    berry_red = (220, 38, 38, 210)
+    gold_sparkle = (251, 191, 36, 150)
 
-    img = Image.new("RGB", (width, height), pine_green)
-    draw = ImageDraw.Draw(img)
-    draw.line((0, height - 4, width - 1, height - 4), fill=crimson_highlight)
-    for y in range(height - 3, height):
-        draw.line((0, y, width - 1, y), fill=crimson_ribbon)
+    base = Image.new("RGBA", (width, height), pine_green)
+    overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
 
+    def draw_wrapped(cx: float, cy: float, radius: float, color: tuple[int, int, int, int]) -> None:
+        for ox in (-width, 0, width):
+            for oy in (-height, 0, height):
+                x, y = cx + ox, cy + oy
+                if -radius <= x <= width + radius and -radius <= y <= height + radius:
+                    draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=color)
+
+    # Subtle 3-berry holly clusters wrapped in both X and Y for seamless tiling.
+    for cx, cy in ((36, 28), (164, 34), (102, 88), (228, 92)):
+        for dx, dy in ((0, -3.0), (-3.0, 2.2), (3.0, 2.2)):
+            draw_wrapped(cx + dx, cy + dy, 2.2, berry_red)
+
+    # Subtle golden sparkle dots.
+    for cx, cy in ((74, 22), (206, 26), (24, 78), (138, 66), (192, 108)):
+        draw_wrapped(cx, cy, 1.6, gold_sparkle)
+
+    result = Image.alpha_composite(base, overlay).convert("RGB")
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    img.save(output_path, format="PNG")
+    result.save(output_path, format="PNG")
 
 
 def build_ntp_background(source_path: Path, output_path: Path) -> None:

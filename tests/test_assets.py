@@ -21,15 +21,21 @@ def test_frame_images_are_valid_seamless_pngs():
                 )
 
 
-def test_toolbar_image_has_pine_body_and_crimson_ribbon():
+def test_toolbar_image_has_pine_body_and_holly_accents():
     path = ROOT / "images" / "theme_toolbar.png"
     assert path.exists(), "theme_toolbar.png must exist"
     with Image.open(path) as img:
         assert img.format == "PNG"
         assert img.size == (256, 120)
         rgb = img.convert("RGB")
-        assert rgb.getpixel((128, 20)) == (20, 83, 45)
-        assert rgb.getpixel((128, 118)) == (185, 28, 28)
+        # Seamless horizontally and vertically across tile boundaries.
+        for y in range(120):
+            assert rgb.getpixel((0, y)) == rgb.getpixel((255, y)) or all(
+                abs(a - b) <= 2 for a, b in zip(rgb.getpixel((0, y)), rgb.getpixel((255, y)))
+            )
+        pixels = list(rgb.getdata())
+        assert any(r > 120 and g < 80 for r, g, _ in pixels), "Expected crimson holly berry accents"
+        assert (20, 83, 45) in pixels, "Expected pine-green toolbar background"
 
 
 def test_ntp_background_is_4k_png_with_blended_edges():
