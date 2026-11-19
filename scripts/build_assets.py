@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import random
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -104,10 +104,84 @@ def build_toolbar_image(output_path: Path) -> None:
     img.save(output_path, format="PNG")
 
 
+def build_ntp_background(source_path: Path, output_path: Path) -> None:
+    """Upscale source artwork to 3840x2160 PNG and blend outer edges into #450a0a."""
+    target_size = (3840, 2160)
+    fallback_rgb = (69, 10, 10)
+
+    with Image.open(source_path) as src:
+        fitted = ImageOps.fit(
+            src.convert("RGB"),
+            target_size,
+            method=Image.Resampling.LANCZOS,
+        )
+
+    # Build a smooth rectangular edge-fade mask (100% opaque center, 0% at outer 5%).
+    width, height = target_size
+    fade_x = int(width * 0.05)
+    fade_y = int(height * 0.05)
+    mask_x = Image.new("L", (width, 1), 255)
+    for x in range(fade_x):
+        val = int(round(255 * (x / max(1, fade_x))))
+        mask_x.putpixel((x, 0), val)
+        mask_x.putpixel((width - 1 - x, 0), val)
+    mask_x = mask_x.resize((width, height), resample=Image.Resampling.NEAREST)
+
+    mask_y = Image.new("L", (1, height), 255)
+    for y in range(fade_y):
+        val = int(round(255 * (y / max(1, fade_y))))
+        mask_y.putpixel((0, y), val)
+        mask_y.putpixel((0, height - 1 - y), val)
+    mask_y = mask_y.resize((width, height), resample=Image.Resampling.NEAREST)
+
+    # Combine horizontal and vertical edge masks via minimum channel values.
+    mask = ImageChops.darker(mask_x, mask_y)
+    bg = Image.new("RGB", target_size, fallback_rgb)
+    blended = Image.composite(fitted, bg, mask)
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    blended.save(output_path, format="PNG", optimize=True)
+
+
+def build_icon(output_path: Path) -> None:
+    """Generate a 128x128 festive Christmas theme icon PNG."""
+    size = 128
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    # Circular badge: twilight night sky top + crimson bottom accent.
+    draw.ellipse((4, 4, size - 5, size - 5), fill=(12, 74, 110, 255), outline=(252, 211, 77, 255), width=4)
+    draw.chord((8, 8, size - 9, size - 9), start=20, end=160, fill=(127, 29, 29, 255))
+
+    # Stylized pine tree in the center.
+    draw.polygon([(64, 28), (38, 62), (90, 62)], fill=(20, 83, 45, 255))
+    draw.polygon([(64, 44), (32, 82), (96, 82)], fill=(22, 101, 52, 255))
+    draw.polygon([(64, 62), (28, 98), (100, 98)], fill=(20, 83, 45, 255))
+    draw.rectangle((58, 98, 70, 108), fill=(120, 53, 15, 255))
+
+    # Golden star and ornaments.
+    draw.ellipse((58, 19, 70, 31), fill=(252, 211, 77, 255))
+    for ox, oy, col in (
+        (54, 54, (239, 68, 68, 255)),
+        (74, 68, (252, 211, 77, 255)),
+        (50, 84, (252, 211, 77, 255)),
+        (78, 88, (239, 68, 68, 255)),
+    ):
+        draw.ellipse((ox - 4, oy - 4, ox + 4, oy + 4), fill=col)
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(output_path, format="PNG")
+
+
 def main() -> None:
     build_frame_image(ROOT / "images" / "theme_frame.png", active=True)
     build_frame_image(ROOT / "images" / "theme_frame_inactive.png", active=False)
     build_toolbar_image(ROOT / "images" / "theme_toolbar.png")
+    build_ntp_background(
+        ROOT / "assets_src" / "ntp_crimson_cozy.jpg",
+        ROOT / "images" / "theme_ntp_background.png",
+    )
+    build_icon(ROOT / "icons" / "icon128.png")
 
 
 if __name__ == "__main__":
