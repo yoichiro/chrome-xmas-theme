@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Christmas Night - Silent Snow & Cozy Crimson",
+  "default_locale": "en",
+  "name": "__MSG_appName__",
   "version": "1.0.0",
-  "description": "Snowy twilight-blue tabs, a holly-berry pine-green toolbar, crimson omnibox, and a flat-vector Christmas New Tab Page.",
+  "description": "__MSG_appDesc__",
   "icons": {
     "128": "icons/icon128.png"
   },

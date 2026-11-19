@@ -16,6 +16,8 @@ def test_build_zip_includes_only_theme_runtime_files(tmp_path):
 
     expected = {
         "manifest.json",
+        "_locales/en/messages.json",
+        "_locales/ja/messages.json",
         "icons/icon128.png",
         "images/theme_frame.png",
         "images/theme_frame_inactive.png",

@@ -8,6 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RUNTIME_FILES = (
     "manifest.json",
+    "_locales/en/messages.json",
+    "_locales/ja/messages.json",
     "icons/icon128.png",
     "images/theme_frame.png",
     "images/theme_frame_inactive.png",
