@@ -14,6 +14,8 @@ def test_manifest_exists_and_valid():
     assert data.get("manifest_version") == 3
     assert "permissions" not in data
     assert "background" not in data
+    assert len(data.get("name", "")) <= 75
+    assert len(data.get("description", "")) <= 132
 
     # Icons
     assert "icons" in data
