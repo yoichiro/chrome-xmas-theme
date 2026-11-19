@@ -39,17 +39,18 @@ The theme package must work out-of-the-box via Chrome's unpacked extension/theme
 
 ### 2.3 Image Assets (`theme.images` & `icons`)
 
-All theme images MUST be saved as **PNG** (`.png`) for full Chrome compatibility:
+All theme images MUST be saved as **PNG** (`.png`) for full Chrome compatibility and sized for **4K (3840×2160)** displays:
 
 1. `images/theme_frame.png` (`1920x120`, horizontally seamless):
    - Vertical twilight-blue gradient (`#082f49` -> `#0c4a6e`).
-   - Crisp falling snow dots and delicate 6-pointed snowflakes (`#e0f2fe` / `#ffffff`) with subtle twinkling stars so snow is visible behind inactive tabs and empty tab-strip space.
+   - Crisp falling snow dots and delicate 6-pointed snowflakes (`#e0f2fe` / `#ffffff`) with subtle twinkling stars wrapped modulo width (`1920px`) so tiling across a 4K (`3840px`) display has zero visible seams.
 2. `images/theme_frame_inactive.png` (`1920x120`, horizontally seamless):
    - Slightly darker, muted twilight-blue (`#062336` -> `#082f49`) with softer snow particles to visually distinguish unfocused windows.
 3. `images/theme_toolbar.png` (`256x120`, horizontally tileable):
    - Solid pine-green (`#14532d`) upper body with a crisp **3px crimson-red ribbon line (`#b91c1c`)** along the bottom edge (and subtle 1px `#991b1b` highlight) to deliver the classic "Red + Green" Christmas feel on every webpage.
-4. `images/theme_ntp_background.png` (`1920x1080`, PNG):
+4. `images/theme_ntp_background.png` (`3840x2160`, 4K PNG):
    - Derived from the approved **Motif 5 (`ntp_crimson_cozy`)** illustration: rich deep crimson and golden-bokeh center (uncluttered for search bar & shortcuts legibility), warmly lit Christmas tree & wrapped gifts on the right, glowing candle lantern on the bottom left, and slim outer edge framing.
+   - Upscaled cleanly to **3840×2160 (4K)** with a smooth outer-edge vignette blending into `#450a0a` (`ntp_background`) so large 4K / ultrawide windows have no harsh borders.
 5. `icons/icon128.png` (`128x128`, PNG):
    - Festive 128x128 theme icon (deep winter blue/crimson badge with stylized Christmas tree & golden star) for `manifest.json` `"icons": { "128": "icons/icon128.png" }`.
 
@@ -64,7 +65,7 @@ chrome-xmas-theme/
 │   ├── theme_frame.png           # Snowy twilight-blue active frame
 │   ├── theme_frame_inactive.png  # Muted snowy inactive frame
 │   ├── theme_toolbar.png         # Pine-green toolbar + crimson bottom ribbon
-│   └── theme_ntp_background.png  # 1920x1080 Cozy Crimson Christmas NTP
+│   └── theme_ntp_background.png  # 3840x2160 (4K) Cozy Crimson Christmas NTP
 ├── assets_src/
 │   └── ntp_crimson_cozy.jpg      # Source illustration for NTP conversion
 ├── scripts/
@@ -83,7 +84,7 @@ chrome-xmas-theme/
 
 1. **Automated Tests (`tests/test_theme.py` via `pytest` / `unittest`)**:
    - Verify `manifest.json` is valid JSON, `manifest_version == 3`, has `"theme"` and no `"permissions"` / `"background"`.
-   - Verify every image path referenced in `manifest.json` (`theme.images.*` and `icons.128`) exists on disk, is a valid PNG (not JPEG), and matches expected dimensions (`1920x120`, `256x120`, `1920x1080`, `128x128`).
+   - Verify every image path referenced in `manifest.json` (`theme.images.*` and `icons.128`) exists on disk, is a valid PNG (not JPEG), and matches expected dimensions (`1920x120`, `256x120`, `3840x2160`, `128x128`).
    - Verify all RGB arrays in `theme.colors` are 3-element integer lists in `0..255`.
    - Verify `theme_toolbar.png` bottom rows contain the crimson ribbon (`#b91c1c`) and upper rows are pine green (`#14532d`).
 2. **Packaging Verification**:
