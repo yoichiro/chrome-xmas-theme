@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Christmas Night - Silent Snow & Cozy Crimson",
+  "version": "1.0.0",
+  "description": "A festive Chrome theme blending silent starry snowy twilight tabs with a warm pine-green toolbar and cozy crimson Christmas New Tab Page.",
+  "icons": {
+    "128": "icons/icon128.png"
+  },
+  "theme": {
+    "images": {
+      "theme_frame": "images/theme_frame.png",
+      "theme_frame_inactive": "images/theme_frame_inactive.png",
+      "theme_toolbar": "images/theme_toolbar.png",
+      "theme_ntp_background": "images/theme_ntp_background.png"
+    },
+    "colors": {
+      "frame": [12, 74, 110],
+      "frame_inactive": [8, 47, 73],
+      "toolbar": [20, 83, 45],
+      "tab_text": [254, 243, 199],
+      "tab_background_text": [186, 230, 253],
+      "bookmark_text": [254, 243, 199],
+      "omnibox_background": [5, 46, 22],
+      "omnibox_text": [220, 252, 231],
+      "ntp_background": [69, 10, 10],
+      "ntp_text": [254, 243, 199],
+      "ntp_link": [252, 211, 77],
+      "button_background": [20, 83, 45]
+    },
+    "tints": {
+      "buttons": [0.12, 0.75, 0.85]
+    },
+    "properties": {
+      "ntp_background_alignment": "center",
+      "ntp_background_repeat": "no-repeat"
+    }
+  }
+}
