@@ -220,20 +220,26 @@ def _ntp_extended_background(art: Image.Image) -> Image.Image:
     return extended
 
 
-def _ntp_add_glows(canvas: Image.Image) -> Image.Image:
-    """Add soft bright areas that fade to exactly zero at the edge of their bounding box."""
+def _ntp_glow_masks() -> list[tuple[Image.Image, tuple[int, int, int, int]]]:
+    """Canvas-sized mask and bounding box for each glow; every mask is exactly 0 on its box edge."""
     ox, oy = NTP_CANVAS[0] - NTP_ART[0], NTP_CANVAS[1] - NTP_ART[1]
     # Pillow's radial gradient only reaches white in the corners; rescale so the box edge is 0.
     radial = ImageOps.invert(Image.radial_gradient("L")).point(
         lambda v: int(round(255 * (max(0, v - 78) / 177) ** 1.7))
     )
-    black = Image.new("RGB", NTP_CANVAS, (0, 0, 0))
-    for (dx, dy), (glow_w, glow_h), colour in NTP_GLOWS:
+    masks = []
+    for (dx, dy), (glow_w, glow_h), _colour in NTP_GLOWS:
+        left, top = ox + dx - glow_w // 2, oy + dy - glow_h // 2
         mask = Image.new("L", NTP_CANVAS, 0)
-        mask.paste(
-            radial.resize((glow_w, glow_h), Image.Resampling.BICUBIC),
-            (ox + dx - glow_w // 2, oy + dy - glow_h // 2),
-        )
+        mask.paste(radial.resize((glow_w, glow_h), Image.Resampling.BICUBIC), (left, top))
+        masks.append((mask, (left, top, left + glow_w, top + glow_h)))
+    return masks
+
+
+def _ntp_add_glows(canvas: Image.Image) -> Image.Image:
+    """Add soft bright areas on the extension side that fade out without a visible edge."""
+    black = Image.new("RGB", NTP_CANVAS, (0, 0, 0))
+    for (mask, _box), (_offset, _size, colour) in zip(_ntp_glow_masks(), NTP_GLOWS):
         canvas = ImageChops.add(canvas, Image.composite(Image.new("RGB", NTP_CANVAS, colour), black, mask))
     return canvas
 

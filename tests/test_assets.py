@@ -95,13 +95,36 @@ def test_ntp_extension_has_bright_area_that_fades_out_smoothly():
     assert added[-1] == 0
 
 
+def test_every_ntp_glow_fades_to_zero_without_a_visible_edge():
+    from scripts.build_assets import NTP_GLOWS, _ntp_glow_masks
+
+    masks = _ntp_glow_masks()
+    assert len(masks) == len(NTP_GLOWS)
+    for index, (mask, box) in enumerate(masks):
+        px = mask.load()
+        left, top, right, bottom = (max(0, box[0]), max(0, box[1]), min(NTP_CANVAS[0], box[2]), min(NTP_CANVAS[1], box[3]))
+        border = [(x, y) for x in range(left, right) for y in (box[1], box[3] - 1) if 0 <= y < NTP_CANVAS[1]]
+        border += [(x, y) for y in range(top, bottom) for x in (box[0], box[2] - 1) if 0 <= x < NTP_CANVAS[0]]
+        assert border, f"Glow {index} lies entirely outside the canvas"
+        assert max(px[pos] for pos in border) == 0, f"Glow {index} is not zero on the edge of its box"
+        row_y = (top + bottom) // 2
+        col_x = (left + right) // 2
+        steps = [abs(px[x, row_y] - px[x - 1, row_y]) for x in range(left + 1, right)]
+        steps += [abs(px[col_x, y] - px[col_x, y - 1]) for y in range(top + 1, bottom)]
+        assert max(steps) <= 3, f"Glow {index} has a hard edge (mask step {max(steps)})"
+        assert max(px[x, row_y] for x in range(left, right)) >= 200, f"Glow {index} never gets bright"
+
+
 def test_ntp_background_matches_build_script_output(tmp_path):
     from scripts.build_assets import build_ntp_background
 
     rebuilt = tmp_path / "ntp.png"
     build_ntp_background(NTP_SOURCE, rebuilt)
     with Image.open(rebuilt) as fresh:
-        assert ImageChops.difference(fresh.convert("RGB"), _open_ntp()).getbbox() is None
+        assert ImageChops.difference(fresh.convert("RGB"), _open_ntp()).getbbox() is None, (
+            "Committed PNG differs from the build output: regenerate it with scripts/build_assets.py, "
+            "or install the Pillow version pinned in requirements.txt"
+        )
 
 
 def test_ntp_background_outer_border_blends_into_fallback_color():
