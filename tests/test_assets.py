@@ -43,10 +43,10 @@ def test_ntp_background_is_scaled_png_with_blended_edges():
     assert path.exists(), "theme_ntp_background.png must exist"
     with Image.open(path) as img:
         assert img.format == "PNG"
-        assert img.size == (2304, 1296)
+        assert img.size == (1664, 936)
         rgb = img.convert("RGB")
         # Outer corner pixels must blend into ntp_background (69, 10, 10).
-        for corner in ((0, 0), (2303, 0), (0, 1295), (2303, 1295)):
+        for corner in ((0, 0), (1663, 0), (0, 935), (1663, 935)):
             px = rgb.getpixel(corner)
             assert all(abs(a - b) <= 3 for a, b in zip(px, (69, 10, 10))), (
                 f"Corner {corner} expected near (69, 10, 10), got {px}"

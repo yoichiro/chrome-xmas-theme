@@ -120,8 +120,8 @@ def build_toolbar_image(output_path: Path) -> None:
 
 
 def build_ntp_background(source_path: Path, output_path: Path) -> None:
-    """Scale source artwork to 2304x1296 PNG (4K @ 150% DPI) and blend outer edges into #450a0a."""
-    target_size = (2304, 1296)
+    """Scale source artwork to 1664x936 PNG (fits a 1920x1080 screen's NTP viewport when anchored bottom right) and blend outer edges into #450a0a."""
+    target_size = (1664, 936)
     fallback_rgb = (69, 10, 10)
 
     with Image.open(source_path) as src:
