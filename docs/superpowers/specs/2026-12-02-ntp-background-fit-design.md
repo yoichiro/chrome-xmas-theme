@@ -54,6 +54,36 @@ Picked 2 (owner's decision): it fixes the reported problem, also covers narrower
 - Final size may move within about 1600x900 to 1664x936 after checking in Chrome.
 - Whether `store_assets/screenshot_1280x800.png` needs regenerating (`scripts/build_store_assets.py`).
 
+## Revision 2 (2026-12-02): paint the background on for large screens
+
+Screenshots at seven screen sizes showed that every "shrink and pad with the fallback color" variant
+(right bottom, center, bottom center, 1920x1080 center) looks like a boxed picture on 2560x1440 and wider.
+The owner, who uses large screens, rejected that look and approved a throwaway prototype of the design below.
+
+**Revised approaches**
+
+1. Keep the 1664x936 image anchored bottom right (revision 1). Boxed on large screens. Rejected.
+2. Same image anchored bottom center with a deeper fade. Still boxed, and narrow screens crop the tree's right side. Rejected.
+3. Go back to the published 2304x1296 centered image. Best on large screens, but the tree is cropped on the 1920-wide and narrower screens that about 70% of users have. Rejected.
+4. **Keep the artwork at 1664x936 in the bottom-right corner of a 3440x1440 canvas and paint the background on around it (picked).** The tree fits 1920x1080 exactly as in revision 1, and large screens get one continuous picture.
+
+**Revised design** (supersedes the image size above; alignment and version are unchanged)
+
+- `images/theme_ntp_background.png` is `3440x1440`. The artwork, fitted to `1664x936`, sits unscaled in the bottom-right corner.
+- The background continues from the artwork's left and top edges with the same colors, so there is no seam.
+- Details that the source artwork's own edges cut off are made whole, because they give the join away:
+  the half snowflake on the left edge is erased and redrawn whole, the two bokeh discs on the top edge are completed into circles,
+  gold dots on the left edge are erased, and the gold-dust cluster continues leftwards, thinning out.
+- The extension gets its own bokeh discs, gold dust and snowflakes in the artwork's style (fixed random seed), and two soft bright-crimson areas
+  left of the lantern that echo the glow between the lantern and the tree. Each bright area must fade to exactly nothing (no visible edge).
+- All four outer edges of the canvas blend into `#450a0a`, so windows larger than the canvas show no border.
+- The positions of the cut-off details are constants specific to `assets_src/ntp_crimson_cozy.jpg`; replacing the artwork means re-measuring them.
+
+**Accepted trade-offs**
+
+- On screens wider than about 1920 the lantern sits at the bottom, near the horizontal center, instead of the left corner.
+- Screens narrower than 1664 still crop the lantern, and viewports shorter than about 850 crop the top of the tree (same as revision 1).
+
 ## Verification
 
 - `pytest` passes.

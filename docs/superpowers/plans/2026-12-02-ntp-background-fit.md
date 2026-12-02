@@ -118,3 +118,34 @@ Run: `.venv/Scripts/python.exe scripts/package.py`
 Expected: `dist/chrome-xmas-theme.zip` exists and `tests/test_package.py` passes.
 
 `store_assets/` needs no regeneration: `scripts/build_store_assets.py` reads the source JPG, not the theme PNG.
+
+---
+
+## Revision 2 (2026-12-02): extended background
+
+Implements "Revision 2" of the spec. Tasks 1 and 2 above are done; this task replaces the image they produced.
+
+### Task 3: Paint the background on around the artwork
+
+**Files:**
+- Modify: `tests/test_assets.py`, `scripts/build_assets.py`
+- Create: `pytest.ini` (`pythonpath = .` so tests can import `scripts.build_assets`; also makes bare `pytest` work)
+- Regenerate: `images/theme_ntp_background.png`
+- Modify: `docs/chrome-web-store-listing.md` (wording)
+
+**Interfaces:**
+- Consumes: `manifest.json` from Task 1 (`ntp_background_alignment: "right bottom"`, `version: "1.0.1"`), unchanged.
+- Produces: `build_ntp_background(source_path: Path, output_path: Path) -> None` writing a `3440x1440` PNG with the `1664x936` artwork in the bottom-right corner.
+
+- [x] **Step 1: Write the failing tests** in `tests/test_assets.py`
+  - `test_ntp_background_is_large_canvas_png`: size `(3440, 1440)`, PNG.
+  - `test_ntp_artwork_sits_unscaled_in_bottom_right_corner`: the canvas region at the artwork's inner box `(300, 60, 1574, 886)` equals `ImageOps.fit(source, (1664, 936), LANCZOS)` exactly.
+  - `test_ntp_background_has_no_visible_seam_around_artwork`: median red step across the left and top seams is at most 3.
+  - `test_ntp_extension_has_bright_area_that_fades_out_smoothly`: extension is at least 20 red levels brighter around `(ox - 720, oy + 400)` than at the seam, and the brightness added over the artwork between x = 100 and 260 never steps by more than 2 and ends at 0.
+  - `test_ntp_background_matches_build_script_output`: rebuilding into `tmp_path` reproduces the committed PNG pixel for pixel.
+  - Keep `test_ntp_background_outer_border_blends_into_fallback_color`.
+- [x] **Step 2: Run** `.venv/Scripts/pytest.exe` — the first four fail.
+- [x] **Step 3: Implement** `build_ntp_background` in `scripts/build_assets.py` as small helpers: clean artwork, extended background, glows, decorations (drawn at 2x and scaled down), edge fade. Constants at the top of the section.
+- [x] **Step 4: Regenerate** with `.venv/Scripts/python.exe scripts/build_assets.py` and run the suite — all pass.
+- [x] **Step 5: Verify in Chrome** at the seven viewport sizes used for the comparison screenshots; build the zip with `scripts/package.py`.
+- [x] **Step 6: Commit.**

@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import random
 from pathlib import Path
-from PIL import Image, ImageChops, ImageDraw, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -119,43 +119,226 @@ def build_toolbar_image(output_path: Path) -> None:
     result.save(output_path, format="PNG")
 
 
-def build_ntp_background(source_path: Path, output_path: Path) -> None:
-    """Scale source artwork to 1664x936 PNG (fits a 1920x1080 screen's NTP viewport when anchored bottom right) and blend outer edges into #450a0a."""
-    target_size = (1664, 936)
-    fallback_rgb = (69, 10, 10)
+# New Tab Page background layout. Chrome draws the image at natural size (never scaled), anchored
+# bottom right, so the artwork keeps a size that fits a 1920x1080 screen and the background is
+# painted on around it for larger windows.
+NTP_CANVAS = (3440, 1440)
+NTP_ART = (1664, 936)
+NTP_FALLBACK = (69, 10, 10)
+NTP_SEED = 20261225
+# Details of assets_src/ntp_crimson_cozy.jpg that its own edges cut off (artwork coordinates).
+NTP_CUT_DISCS = ((240.5, 14.9, 53.6), (910.5, 14.8, 66.2))  # (cx, cy, radius) of bokeh discs cut by the top edge
+NTP_CUT_SNOWFLAKE_BOX = (0, 100, 112, 280)  # snowflake cut by the left edge
+NTP_CUT_SNOWFLAKE = (22, 190, 70)  # (cx, cy, radius) of its whole replacement
+NTP_DUST_CENTER_Y = 400  # gold-dust cluster cut by the left edge
+NTP_SNOWFLAKE_RGB = (150, 84, 78)
+# Soft bright-crimson areas on the extension side: (offset from artwork origin, size, added RGB).
+NTP_GLOWS = (((-720, 400), (1700, 1150), (60, 9, 17)), ((-1560, 300), (1300, 950), (34, 5, 10)))
+NTP_SEAM_FEATHER = 8
+NTP_CUT_DOT_STRIP = 14  # width of the left strip checked for gold dots cut by the edge
+NTP_DECOR_SCALE = 2  # decorations are drawn supersampled, then scaled down for smooth edges
 
+
+def _median_strip(strip: Image.Image, window: int) -> Image.Image:
+    """Median-filter a 1-pixel-thick strip along its length (drops sparkles and thin lines)."""
+    horizontal = strip.size[0] > 1
+    length = strip.size[0] if horizontal else strip.size[1]
+    values = [strip.getpixel((i, 0) if horizontal else (0, i)) for i in range(length)]
+    result = Image.new("RGB", strip.size)
+    half = window // 2
+    for i in range(length):
+        segment = values[max(0, i - half) : i + half + 1]
+        median = tuple(sorted(v[c] for v in segment)[len(segment) // 2] for c in range(3))
+        result.putpixel((i, 0) if horizontal else (0, i), median)
+    return result
+
+
+def _ntp_clean_artwork(source_path: Path) -> Image.Image:
+    """Fit the source artwork and erase the snowflake its left edge cuts in half."""
     with Image.open(source_path) as src:
-        fitted = ImageOps.fit(
-            src.convert("RGB"),
-            target_size,
-            method=Image.Resampling.LANCZOS,
+        art = ImageOps.fit(src.convert("RGB"), NTP_ART, method=Image.Resampling.LANCZOS)
+    box = NTP_CUT_SNOWFLAKE_BOX
+    clean = art.crop(box).filter(ImageFilter.MedianFilter(21)).filter(ImageFilter.GaussianBlur(2))
+    mask = Image.new("L", clean.size, 0)
+    ImageDraw.Draw(mask).rectangle((0, 12, clean.size[0] - 14, clean.size[1] - 12), fill=255)
+    art.paste(clean, box[:2], mask.filter(ImageFilter.GaussianBlur(6)))
+    return art
+
+
+def _ntp_extended_background(art: Image.Image) -> Image.Image:
+    """Continue the artwork's background colours leftwards and upwards over the whole canvas."""
+    width, height = NTP_CANVAS
+    art_w, art_h = NTP_ART
+    ox, oy = width - art_w, height - art_h
+
+    # Edge profiles without the details that the artwork's edges cut off.
+    row = art.crop((0, 0, art_w, 3)).resize((art_w, 1), Image.Resampling.BOX)
+    row_px = row.load()
+    for cx, _cy, radius in NTP_CUT_DISCS:
+        x1, x2 = int(cx - radius - 14), int(cx + radius + 14)
+        c1, c2 = row_px[x1, 0], row_px[x2, 0]
+        for x in range(x1, x2 + 1):
+            row_px[x, 0] = _lerp_color(c1, c2, (x - x1) / (x2 - x1))
+    row = _median_strip(row, 41).filter(ImageFilter.BoxBlur(6))
+    column = art.crop((0, 0, 3, art_h)).resize((1, art_h), Image.Resampling.BOX)
+    column = _median_strip(column, 61).filter(ImageFilter.BoxBlur(6))
+
+    # Erase gold dots that the artwork's left edge cuts in half (they would smear across the seam).
+    strip_box = (0, 0, NTP_CUT_DOT_STRIP, art_h)
+    plain = column.resize((NTP_CUT_DOT_STRIP, art_h))
+    cut_dots = ImageChops.difference(art.crop(strip_box), plain).convert("L").point(lambda v: 255 if v > 14 else 0)
+    cut_dots = cut_dots.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(1.2))
+    art = art.copy()
+    art.paste(plain, (0, 0), cut_dots)
+
+    extended = Image.new("RGB", NTP_CANVAS, row.getpixel((0, 0)))
+    extended.paste(column.resize((ox, art_h)), (0, oy))
+    extended.paste(row.resize((art_w, oy)), (ox, 0))
+    extended.paste(art, (ox, oy))
+    extended = extended.filter(ImageFilter.GaussianBlur(3))
+
+    # Complete the bokeh discs cut by the artwork's top edge, reusing the colours of its first row.
+    caps = Image.new("RGB", NTP_CANVAS)
+    caps.paste(art.crop((0, 0, art_w, 1)).resize((art_w, oy)), (ox, 0))
+    caps.paste(art, (ox, oy))
+    cap_mask = Image.new("L", NTP_CANVAS, 0)
+    cap_draw = ImageDraw.Draw(cap_mask)
+    for cx, cy, radius in NTP_CUT_DISCS:
+        cap_draw.ellipse((ox + cx - radius, oy + cy - radius, ox + cx + radius, oy + cy + radius), fill=255)
+    extended.paste(caps, (0, 0), cap_mask.filter(ImageFilter.GaussianBlur(1.5)))
+
+    # Artwork on top, with a short feather on its left and top edges.
+    feather = Image.new("L", NTP_ART, 255)
+    feather_px = feather.load()
+    for i in range(NTP_SEAM_FEATHER):
+        value = int(round(255 * (i + 0.5) / NTP_SEAM_FEATHER))
+        for y in range(art_h):
+            feather_px[i, y] = min(feather_px[i, y], value)
+        for x in range(art_w):
+            feather_px[x, i] = min(feather_px[x, i], value)
+    extended.paste(art, (ox, oy), feather)
+    return extended
+
+
+def _ntp_add_glows(canvas: Image.Image) -> Image.Image:
+    """Add soft bright areas that fade to exactly zero at the edge of their bounding box."""
+    ox, oy = NTP_CANVAS[0] - NTP_ART[0], NTP_CANVAS[1] - NTP_ART[1]
+    # Pillow's radial gradient only reaches white in the corners; rescale so the box edge is 0.
+    radial = ImageOps.invert(Image.radial_gradient("L")).point(
+        lambda v: int(round(255 * (max(0, v - 78) / 177) ** 1.7))
+    )
+    black = Image.new("RGB", NTP_CANVAS, (0, 0, 0))
+    for (dx, dy), (glow_w, glow_h), colour in NTP_GLOWS:
+        mask = Image.new("L", NTP_CANVAS, 0)
+        mask.paste(
+            radial.resize((glow_w, glow_h), Image.Resampling.BICUBIC),
+            (ox + dx - glow_w // 2, oy + dy - glow_h // 2),
         )
+        canvas = ImageChops.add(canvas, Image.composite(Image.new("RGB", NTP_CANVAS, colour), black, mask))
+    return canvas
 
-    # Build a smooth rectangular edge-fade mask (100% opaque center, 0% at outer 5%).
-    width, height = target_size
-    fade_x = int(width * 0.05)
-    fade_y = int(height * 0.05)
-    mask_x = Image.new("L", (width, 1), 255)
-    for x in range(fade_x):
-        val = int(round(255 * (x / max(1, fade_x))))
-        mask_x.putpixel((x, 0), val)
-        mask_x.putpixel((width - 1 - x, 0), val)
-    mask_x = mask_x.resize((width, height), resample=Image.Resampling.NEAREST)
 
-    mask_y = Image.new("L", (1, height), 255)
-    for y in range(fade_y):
-        val = int(round(255 * (y / max(1, fade_y))))
-        mask_y.putpixel((0, y), val)
-        mask_y.putpixel((0, height - 1 - y), val)
-    mask_y = mask_y.resize((width, height), resample=Image.Resampling.NEAREST)
+def _draw_ntp_snowflake(
+    draw: ImageDraw.ImageDraw, x: float, y: float, radius: float, colour: tuple[int, int, int, int], width: int
+) -> None:
+    """Draw a snowflake in the artwork's style: six arms, two pairs of twigs each."""
+    for k in range(6):
+        angle = math.radians(60 * k + 90)
+        ux, uy = math.cos(angle), math.sin(angle)
+        draw.line((x, y, x + ux * radius, y + uy * radius), fill=colour, width=width)
+        for fraction, length in ((0.45, 0.36), (0.72, 0.26)):
+            bx, by = x + ux * radius * fraction, y + uy * radius * fraction
+            for side in (-1, 1):
+                twig = angle + side * math.radians(50)
+                end = (bx + math.cos(twig) * radius * length, by + math.sin(twig) * radius * length)
+                draw.line((bx, by, *end), fill=colour, width=width)
 
-    # Combine horizontal and vertical edge masks via minimum channel values.
-    mask = ImageChops.darker(mask_x, mask_y)
-    bg = Image.new("RGB", target_size, fallback_rgb)
-    blended = Image.composite(fitted, bg, mask)
+
+def _ntp_decorations() -> Image.Image:
+    """Bokeh discs, gold dust and snowflakes for the extension area, as a transparent overlay."""
+    width, height = NTP_CANVAS
+    ox, oy = width - NTP_ART[0], height - NTP_ART[1]
+    k = NTP_DECOR_SCALE
+    rng = random.Random(NTP_SEED)
+
+    def in_artwork(x: float, y: float, margin: float) -> bool:
+        return x > ox - margin and y > oy - margin
+
+    def dot(draw: ImageDraw.ImageDraw, x: float, y: float, r: float, colour: tuple[int, int, int, int]) -> None:
+        draw.ellipse(((x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k), fill=colour)
+
+    overlay = Image.new("RGBA", (width * k, height * k), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    for _ in range(40):
+        x, y, r = rng.uniform(0, width), rng.uniform(0, height), rng.uniform(40, 68)
+        if in_artwork(x, y, r + 30):
+            continue
+        dot(draw, x, y, r, (214, 140, 84, rng.randint(40, 95)))
+    overlay = overlay.filter(ImageFilter.GaussianBlur(2.5 * k))
+    draw = ImageDraw.Draw(overlay)
+    for _ in range(300):
+        x, y, r = rng.uniform(0, width), rng.uniform(0, height), rng.uniform(1.0, 2.8)
+        if in_artwork(x, y, 0):
+            continue
+        dot(draw, x, y, r, (238, 176, 96, rng.randint(110, 220)))
+    for _ in range(18):
+        x, y, r = rng.uniform(0, width), rng.uniform(0, height), rng.uniform(34, 70)
+        if in_artwork(x, y, r + 40):
+            continue
+        _draw_ntp_snowflake(draw, x * k, y * k, r * k, NTP_SNOWFLAKE_RGB + (rng.randint(150, 215),), 3 * k)
+    # Continue the gold-dust cluster cut by the artwork's left edge, thinning out with distance.
+    for _ in range(70):
+        x = ox + 6 - abs(rng.gauss(0, 75))
+        y = oy + rng.gauss(NTP_DUST_CENTER_Y, 95)
+        r = rng.choice((0.9, 1.1, 1.3, 1.6, 2.0, 2.6))
+        dot(draw, x, y, r, (240, 186, 110, rng.randint(140, 235)))
+    # The snowflake the artwork's left edge used to cut in half, redrawn whole across the seam.
+    cx, cy, radius = NTP_CUT_SNOWFLAKE
+    _draw_ntp_snowflake(draw, (ox + cx) * k, (oy + cy) * k, radius * k, NTP_SNOWFLAKE_RGB + (215,), 3 * k)
+    return overlay.resize(NTP_CANVAS, Image.Resampling.LANCZOS)
+
+
+def _ntp_edge_fade() -> Image.Image:
+    """Mask that blends the canvas into the fallback colour at every outer edge."""
+    width, height = NTP_CANVAS
+    art_w, art_h = NTP_ART
+    ox, oy = width - art_w, height - art_h
+
+    def ramp(length: int) -> Image.Image:
+        strip = Image.new("L", (length, 1))
+        for i in range(length):
+            t = 1 - i / max(1, length - 1)
+            strip.putpixel((i, 0), int(round(255 * t * t * (3 - 2 * t))))
+        return strip
+
+    # Left and top: fade with distance from the artwork, reaching the fallback colour at the canvas edge.
+    fade_x = Image.new("L", (width, 1), 0)
+    fade_x.paste(ramp(ox), (0, 0))
+    fade_y = Image.new("L", (1, height), 0)
+    fade_y.paste(ramp(oy).rotate(-90, expand=True), (0, 0))
+    # Right and bottom: the outer 5% of the artwork.
+    edge_x = Image.new("L", (width, 1), 0)
+    edge_y = Image.new("L", (1, height), 0)
+    fade_w, fade_h = int(art_w * 0.05), int(art_h * 0.05)
+    for i in range(fade_w):
+        edge_x.putpixel((width - 1 - i, 0), int(round(255 * (1 - i / fade_w))))
+    for i in range(fade_h):
+        edge_y.putpixel((0, height - 1 - i), int(round(255 * (1 - i / fade_h))))
+    return ImageChops.lighter(
+        ImageChops.screen(fade_x.resize(NTP_CANVAS), fade_y.resize(NTP_CANVAS)),
+        ImageChops.lighter(edge_x.resize(NTP_CANVAS), edge_y.resize(NTP_CANVAS)),
+    )
+
+
+def build_ntp_background(source_path: Path, output_path: Path) -> None:
+    """Place the artwork bottom right on a 3440x1440 canvas and paint its background on around it."""
+    art = _ntp_clean_artwork(source_path)
+    canvas = _ntp_add_glows(_ntp_extended_background(art))
+    canvas = Image.alpha_composite(canvas.convert("RGBA"), _ntp_decorations()).convert("RGB")
+    canvas = Image.composite(Image.new("RGB", NTP_CANVAS, NTP_FALLBACK), canvas, _ntp_edge_fade())
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    blended.save(output_path, format="PNG", optimize=True)
+    canvas.save(output_path, format="PNG", optimize=True)
 
 
 def build_icon(output_path: Path) -> None:
