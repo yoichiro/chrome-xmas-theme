@@ -1,5 +1,5 @@
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageChops, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -38,18 +38,107 @@ def test_toolbar_image_has_pine_body_and_holly_accents():
         assert (20, 83, 45) in pixels, "Expected pine-green toolbar background"
 
 
-def test_ntp_background_is_scaled_png_with_blended_edges():
+NTP_CANVAS = (3440, 1440)
+NTP_ART = (1664, 936)
+NTP_ART_ORIGIN = (NTP_CANVAS[0] - NTP_ART[0], NTP_CANVAS[1] - NTP_ART[1])
+NTP_SOURCE = ROOT / "assets_src" / "ntp_crimson_cozy.jpg"
+
+
+def _median(values):
+    ordered = sorted(values)
+    return ordered[len(ordered) // 2]
+
+
+def _open_ntp():
+    return Image.open(ROOT / "images" / "theme_ntp_background.png").convert("RGB")
+
+
+def test_ntp_background_is_large_canvas_png():
     path = ROOT / "images" / "theme_ntp_background.png"
     assert path.exists(), "theme_ntp_background.png must exist"
     with Image.open(path) as img:
         assert img.format == "PNG"
-        assert img.size == (2304, 1296)
+        assert img.size == NTP_CANVAS
+
+
+def test_ntp_artwork_sits_unscaled_in_bottom_right_corner():
+    # The tree must keep the 1664x936 scale that fits a 1920x1080 screen's New Tab Page.
+    art = ImageOps.fit(Image.open(NTP_SOURCE).convert("RGB"), NTP_ART, method=Image.Resampling.LANCZOS)
+    ox, oy = NTP_ART_ORIGIN
+    inner = (300, 60, NTP_ART[0] - 90, NTP_ART[1] - 50)
+    placed = _open_ntp().crop((ox + inner[0], oy + inner[1], ox + inner[2], oy + inner[3]))
+    assert ImageChops.difference(placed, art.crop(inner)).getbbox() is None
+
+
+def test_ntp_background_has_no_visible_seam_around_artwork():
+    rgb = _open_ntp()
+    ox, oy = NTP_ART_ORIGIN
+    left = [abs(rgb.getpixel((ox - 6, y))[0] - rgb.getpixel((ox + 14, y))[0]) for y in range(oy + 20, NTP_CANVAS[1] - 60, 7)]
+    top = [abs(rgb.getpixel((x, oy - 6))[0] - rgb.getpixel((x, oy + 14))[0]) for x in range(ox + 20, NTP_CANVAS[0] - 100, 7)]
+    assert _median(left) <= 3, f"Left seam of the artwork is visible (median red step {_median(left)})"
+    assert _median(top) <= 3, f"Top seam of the artwork is visible (median red step {_median(top)})"
+
+
+def test_ntp_extension_has_bright_area_that_fades_out_smoothly():
+    rgb = _open_ntp()
+    ox, oy = NTP_ART_ORIGIN
+    # A bright crimson area left of the lantern echoes the glow between the lantern and the tree.
+    glow = _median([rgb.getpixel((x, y))[0] for x in range(ox - 820, ox - 620, 9) for y in range(oy + 300, oy + 500, 9)])
+    seam = _median([rgb.getpixel((ox - 8, y))[0] for y in range(oy + 300, oy + 500, 5)])
+    assert glow >= seam + 20, f"Expected a bright area in the extension (glow {glow}, seam {seam})"
+    # The glow must fade to nothing: no column-wide brightness step anywhere above the lantern.
+    art = ImageOps.fit(Image.open(NTP_SOURCE).convert("RGB"), NTP_ART, method=Image.Resampling.LANCZOS)
+    rows = range(300, 520, 5)
+    added = [_median([rgb.getpixel((ox + x, oy + y))[0] - art.getpixel((x, y))[0] for y in rows]) for x in range(100, 260, 4)]
+    steps = [abs(a - b) for a, b in zip(added, added[1:])]
+    assert max(steps) <= 2, f"Glow ends with a visible vertical edge (step {max(steps)})"
+    assert added[-1] == 0
+
+
+def test_every_ntp_glow_fades_to_zero_without_a_visible_edge():
+    from scripts.build_assets import NTP_GLOWS, _ntp_glow_masks
+
+    masks = _ntp_glow_masks()
+    assert len(masks) == len(NTP_GLOWS)
+    for index, (mask, box) in enumerate(masks):
+        px = mask.load()
+        left, top, right, bottom = (max(0, box[0]), max(0, box[1]), min(NTP_CANVAS[0], box[2]), min(NTP_CANVAS[1], box[3]))
+        border = [(x, y) for x in range(left, right) for y in (box[1], box[3] - 1) if 0 <= y < NTP_CANVAS[1]]
+        border += [(x, y) for y in range(top, bottom) for x in (box[0], box[2] - 1) if 0 <= x < NTP_CANVAS[0]]
+        assert border, f"Glow {index} lies entirely outside the canvas"
+        assert max(px[pos] for pos in border) == 0, f"Glow {index} is not zero on the edge of its box"
+        row_y = (top + bottom) // 2
+        col_x = (left + right) // 2
+        steps = [abs(px[x, row_y] - px[x - 1, row_y]) for x in range(left + 1, right)]
+        steps += [abs(px[col_x, y] - px[col_x, y - 1]) for y in range(top + 1, bottom)]
+        assert max(steps) <= 3, f"Glow {index} has a hard edge (mask step {max(steps)})"
+        assert max(px[x, row_y] for x in range(left, right)) >= 200, f"Glow {index} never gets bright"
+
+
+def test_ntp_background_matches_build_script_output(tmp_path):
+    from scripts.build_assets import build_ntp_background
+
+    rebuilt = tmp_path / "ntp.png"
+    build_ntp_background(NTP_SOURCE, rebuilt)
+    with Image.open(rebuilt) as fresh:
+        assert ImageChops.difference(fresh.convert("RGB"), _open_ntp()).getbbox() is None, (
+            "Committed PNG differs from the build output: regenerate it with scripts/build_assets.py, "
+            "or install the Pillow version pinned in requirements.txt"
+        )
+
+
+def test_ntp_background_outer_border_blends_into_fallback_color():
+    path = ROOT / "images" / "theme_ntp_background.png"
+    with Image.open(path) as img:
         rgb = img.convert("RGB")
-        # Outer corner pixels must blend into ntp_background (69, 10, 10).
-        for corner in ((0, 0), (2303, 0), (0, 1295), (2303, 1295)):
-            px = rgb.getpixel(corner)
+        width, height = rgb.size
+        # Every outer-edge pixel must match ntp_background so no image border shows on large windows.
+        border = [(x, y) for x in range(width) for y in (0, height - 1)]
+        border += [(x, y) for y in range(height) for x in (0, width - 1)]
+        for pos in border:
+            px = rgb.getpixel(pos)
             assert all(abs(a - b) <= 3 for a, b in zip(px, (69, 10, 10))), (
-                f"Corner {corner} expected near (69, 10, 10), got {px}"
+                f"Border pixel {pos} expected near (69, 10, 10), got {px}"
             )
 
 

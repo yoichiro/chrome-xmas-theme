@@ -12,6 +12,7 @@ def test_manifest_exists_and_valid():
 
     # MV3, i18n, and no permissions or background
     assert data.get("manifest_version") == 3
+    assert data.get("version") == "1.0.1"
     assert data.get("default_locale") == "en"
     assert data.get("name") == "__MSG_appName__"
     assert data.get("description") == "__MSG_appDesc__"
@@ -67,7 +68,7 @@ def test_manifest_exists_and_valid():
 
     # Theme properties
     expected_properties = {
-        "ntp_background_alignment": "center",
+        "ntp_background_alignment": "right bottom",
         "ntp_background_repeat": "no-repeat",
     }
     assert "properties" in theme

@@ -11,6 +11,10 @@ A 4K-ready Manifest V3 Google Chrome theme combining a snowy twilight-blue tab s
 ## Development & Packaging
 
 ```powershell
+# One-time setup (the asset tests compare pixels, so keep the pinned Pillow version)
+python -m venv .venv
+.\.venv\Scripts\pip install -r requirements.txt
+
 # Regenerate PNG assets from source
 .\.venv\Scripts\python scripts/build_assets.py
 
