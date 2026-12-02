@@ -53,6 +53,21 @@ def test_ntp_background_is_scaled_png_with_blended_edges():
             )
 
 
+def test_ntp_background_outer_border_blends_into_fallback_color():
+    path = ROOT / "images" / "theme_ntp_background.png"
+    with Image.open(path) as img:
+        rgb = img.convert("RGB")
+        width, height = rgb.size
+        # Every outer-edge pixel must match ntp_background so no image border shows on large windows.
+        border = [(x, y) for x in range(width) for y in (0, height - 1)]
+        border += [(x, y) for y in range(height) for x in (0, width - 1)]
+        for pos in border:
+            px = rgb.getpixel(pos)
+            assert all(abs(a - b) <= 3 for a, b in zip(px, (69, 10, 10))), (
+                f"Border pixel {pos} expected near (69, 10, 10), got {px}"
+            )
+
+
 def test_icon128_is_valid_128x128_png():
     path = ROOT / "icons" / "icon128.png"
     assert path.exists(), "icon128.png must exist"

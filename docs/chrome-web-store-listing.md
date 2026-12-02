@@ -25,7 +25,7 @@
   Features:
   - Snowy twilight-blue window frame & inactive tabs (seamlessly tiled for 4K / ultrawide monitors)
   - Pine-green toolbar with subtle holly-berry & gold accents + high-contrast crimson omnibox
-  - Modern flat-vector New Tab Page artwork tuned for 4K @ 150% DPI scaling with edge blending
+  - Modern flat-vector New Tab Page artwork sized so the whole Christmas tree fits a Full HD (1920x1080) screen, with edge blending
   - Pure Chrome Theme (Manifest V3) — zero permissions, zero background scripts, zero tracking
   ```
 
@@ -46,7 +46,7 @@
   主な特徴：
   - 4K／ウルトラワイド画面でも継ぎ目が出ない横シームレスな雪の夜空フレーム
   - ヒイラギの実テクスチャのモミの木ツールバー＆高コントラストな深紅アドレスバー
-  - 4K（150% スケーリング）でもバランス良く収まる新しいタブ背景（外周ブレンド加工済み）
+  - フルHD（1920x1080）の画面でクリスマスツリー全体が収まる新しいタブ背景（外周ブレンド加工済み）
   - 権限要求・バックグラウンド処理一切なしの純粋な Manifest V3 テーマ
   ```
 
