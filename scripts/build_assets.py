@@ -122,7 +122,14 @@ def build_toolbar_image(output_path: Path) -> None:
 # New Tab Page background layout. Chrome draws the image at natural size (never scaled), anchored
 # bottom right, so the artwork keeps a size that fits a 1920x1080 screen and the background is
 # painted on around it for larger windows.
-NTP_CANVAS = (3440, 1440)
+# Chrome's installer refuses theme images whose decoded 32-bit bitmap exceeds 4096 * 4096 bytes
+# (about 4.19 million pixels), so the picture is composed on a larger design canvas and its
+# bottom-right NTP_CANVAS part is shipped. 2880x1320 covers a 2560x1440 screen's viewport and stays about 9% under the limit.
+NTP_DESIGN_CANVAS = (3440, 1440)
+NTP_CANVAS = (2880, 1320)
+# Left/top strips of the shipped image that finish the blend into the fallback colour. The left strip
+# is exactly the part a 2560-wide window never shows, so only wider screens see this gentler fade.
+NTP_OUTER_FADE = (320, 48)
 NTP_ART = (1664, 936)
 NTP_FALLBACK = (69, 10, 10)
 NTP_SEED = 20261225
@@ -167,7 +174,7 @@ def _ntp_clean_artwork(source_path: Path) -> Image.Image:
 
 def _ntp_extended_background(art: Image.Image) -> Image.Image:
     """Continue the artwork's background colours leftwards and upwards over the whole canvas."""
-    width, height = NTP_CANVAS
+    width, height = NTP_DESIGN_CANVAS
     art_w, art_h = NTP_ART
     ox, oy = width - art_w, height - art_h
 
@@ -191,17 +198,17 @@ def _ntp_extended_background(art: Image.Image) -> Image.Image:
     art = art.copy()
     art.paste(plain, (0, 0), cut_dots)
 
-    extended = Image.new("RGB", NTP_CANVAS, row.getpixel((0, 0)))
+    extended = Image.new("RGB", NTP_DESIGN_CANVAS, row.getpixel((0, 0)))
     extended.paste(column.resize((ox, art_h)), (0, oy))
     extended.paste(row.resize((art_w, oy)), (ox, 0))
     extended.paste(art, (ox, oy))
     extended = extended.filter(ImageFilter.GaussianBlur(3))
 
     # Complete the bokeh discs cut by the artwork's top edge, reusing the colours of its first row.
-    caps = Image.new("RGB", NTP_CANVAS)
+    caps = Image.new("RGB", NTP_DESIGN_CANVAS)
     caps.paste(art.crop((0, 0, art_w, 1)).resize((art_w, oy)), (ox, 0))
     caps.paste(art, (ox, oy))
-    cap_mask = Image.new("L", NTP_CANVAS, 0)
+    cap_mask = Image.new("L", NTP_DESIGN_CANVAS, 0)
     cap_draw = ImageDraw.Draw(cap_mask)
     for cx, cy, radius in NTP_CUT_DISCS:
         cap_draw.ellipse((ox + cx - radius, oy + cy - radius, ox + cx + radius, oy + cy + radius), fill=255)
@@ -222,7 +229,7 @@ def _ntp_extended_background(art: Image.Image) -> Image.Image:
 
 def _ntp_glow_masks() -> list[tuple[Image.Image, tuple[int, int, int, int]]]:
     """Canvas-sized mask and bounding box for each glow; every mask is exactly 0 on its box edge."""
-    ox, oy = NTP_CANVAS[0] - NTP_ART[0], NTP_CANVAS[1] - NTP_ART[1]
+    ox, oy = NTP_DESIGN_CANVAS[0] - NTP_ART[0], NTP_DESIGN_CANVAS[1] - NTP_ART[1]
     # Pillow's radial gradient only reaches white in the corners; rescale so the box edge is 0.
     radial = ImageOps.invert(Image.radial_gradient("L")).point(
         lambda v: int(round(255 * (max(0, v - 78) / 177) ** 1.7))
@@ -230,7 +237,7 @@ def _ntp_glow_masks() -> list[tuple[Image.Image, tuple[int, int, int, int]]]:
     masks = []
     for (dx, dy), (glow_w, glow_h), _colour in NTP_GLOWS:
         left, top = ox + dx - glow_w // 2, oy + dy - glow_h // 2
-        mask = Image.new("L", NTP_CANVAS, 0)
+        mask = Image.new("L", NTP_DESIGN_CANVAS, 0)
         mask.paste(radial.resize((glow_w, glow_h), Image.Resampling.BICUBIC), (left, top))
         masks.append((mask, (left, top, left + glow_w, top + glow_h)))
     return masks
@@ -238,9 +245,9 @@ def _ntp_glow_masks() -> list[tuple[Image.Image, tuple[int, int, int, int]]]:
 
 def _ntp_add_glows(canvas: Image.Image) -> Image.Image:
     """Add soft bright areas on the extension side that fade out without a visible edge."""
-    black = Image.new("RGB", NTP_CANVAS, (0, 0, 0))
+    black = Image.new("RGB", NTP_DESIGN_CANVAS, (0, 0, 0))
     for (mask, _box), (_offset, _size, colour) in zip(_ntp_glow_masks(), NTP_GLOWS):
-        canvas = ImageChops.add(canvas, Image.composite(Image.new("RGB", NTP_CANVAS, colour), black, mask))
+        canvas = ImageChops.add(canvas, Image.composite(Image.new("RGB", NTP_DESIGN_CANVAS, colour), black, mask))
     return canvas
 
 
@@ -262,7 +269,7 @@ def _draw_ntp_snowflake(
 
 def _ntp_decorations() -> Image.Image:
     """Bokeh discs, gold dust and snowflakes for the extension area, as a transparent overlay."""
-    width, height = NTP_CANVAS
+    width, height = NTP_DESIGN_CANVAS
     ox, oy = width - NTP_ART[0], height - NTP_ART[1]
     k = NTP_DECOR_SCALE
     rng = random.Random(NTP_SEED)
@@ -301,12 +308,12 @@ def _ntp_decorations() -> Image.Image:
     # The snowflake the artwork's left edge used to cut in half, redrawn whole across the seam.
     cx, cy, radius = NTP_CUT_SNOWFLAKE
     _draw_ntp_snowflake(draw, (ox + cx) * k, (oy + cy) * k, radius * k, NTP_SNOWFLAKE_RGB + (215,), 3 * k)
-    return overlay.resize(NTP_CANVAS, Image.Resampling.LANCZOS)
+    return overlay.resize(NTP_DESIGN_CANVAS, Image.Resampling.LANCZOS)
 
 
 def _ntp_edge_fade() -> Image.Image:
     """Mask that blends the canvas into the fallback colour at every outer edge."""
-    width, height = NTP_CANVAS
+    width, height = NTP_DESIGN_CANVAS
     art_w, art_h = NTP_ART
     ox, oy = width - art_w, height - art_h
 
@@ -331,17 +338,30 @@ def _ntp_edge_fade() -> Image.Image:
     for i in range(fade_h):
         edge_y.putpixel((0, height - 1 - i), int(round(255 * (1 - i / fade_h))))
     return ImageChops.lighter(
-        ImageChops.screen(fade_x.resize(NTP_CANVAS), fade_y.resize(NTP_CANVAS)),
-        ImageChops.lighter(edge_x.resize(NTP_CANVAS), edge_y.resize(NTP_CANVAS)),
+        ImageChops.screen(fade_x.resize(NTP_DESIGN_CANVAS), fade_y.resize(NTP_DESIGN_CANVAS)),
+        ImageChops.lighter(edge_x.resize(NTP_DESIGN_CANVAS), edge_y.resize(NTP_DESIGN_CANVAS)),
     )
 
 
 def build_ntp_background(source_path: Path, output_path: Path) -> None:
-    """Place the artwork bottom right on a 3440x1440 canvas and paint its background on around it."""
+    """Paint the artwork and its extended background, then ship the bottom-right 2880x1320 part."""
     art = _ntp_clean_artwork(source_path)
     canvas = _ntp_add_glows(_ntp_extended_background(art))
     canvas = Image.alpha_composite(canvas.convert("RGBA"), _ntp_decorations()).convert("RGB")
-    canvas = Image.composite(Image.new("RGB", NTP_CANVAS, NTP_FALLBACK), canvas, _ntp_edge_fade())
+    canvas = Image.composite(Image.new("RGB", NTP_DESIGN_CANVAS, NTP_FALLBACK), canvas, _ntp_edge_fade())
+
+    # Ship the bottom-right part and finish the fade on its new left and top edges.
+    design_w, design_h = NTP_DESIGN_CANVAS
+    width, height = NTP_CANVAS
+    canvas = canvas.crop((design_w - width, design_h - height, design_w, design_h))
+    fade_x = Image.new("L", (width, 1), 0)
+    fade_y = Image.new("L", (1, height), 0)
+    for strip, length, horizontal in ((fade_x, NTP_OUTER_FADE[0], True), (fade_y, NTP_OUTER_FADE[1], False)):
+        for i in range(length):
+            t = 1 - i / length
+            strip.putpixel((i, 0) if horizontal else (0, i), int(round(255 * t * t * (3 - 2 * t))))
+    outer = ImageChops.lighter(fade_x.resize(NTP_CANVAS), fade_y.resize(NTP_CANVAS))
+    canvas = Image.composite(Image.new("RGB", NTP_CANVAS, NTP_FALLBACK), canvas, outer)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(output_path, format="PNG", optimize=True)

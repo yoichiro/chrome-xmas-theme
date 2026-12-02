@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from PIL import Image, ImageChops, ImageOps
 
@@ -38,7 +39,8 @@ def test_toolbar_image_has_pine_body_and_holly_accents():
         assert (20, 83, 45) in pixels, "Expected pine-green toolbar background"
 
 
-NTP_CANVAS = (3440, 1440)
+NTP_CANVAS = (2880, 1320)
+NTP_DESIGN_CANVAS = (3440, 1440)  # the builder paints this, then crops its bottom-right part
 NTP_ART = (1664, 936)
 NTP_ART_ORIGIN = (NTP_CANVAS[0] - NTP_ART[0], NTP_CANVAS[1] - NTP_ART[1])
 NTP_SOURCE = ROOT / "assets_src" / "ntp_crimson_cozy.jpg"
@@ -51,6 +53,27 @@ def _median(values):
 
 def _open_ntp():
     return Image.open(ROOT / "images" / "theme_ntp_background.png").convert("RGB")
+
+
+# Chrome's extension installer (extensions/browser/image_sanitizer.cc) decodes every theme image with a
+# 4096 * 4096 BYTE budget for the 32-bit bitmap and refuses the package when an image exceeds it
+# ("Could not decode image"). Loading an unpacked theme skips that check, so only this test guards it.
+CHROME_MAX_DECODED_IMAGE_BYTES = 4096 * 4096
+CHROME_DECODE_OVERHEAD_BYTES = 4096  # generous allowance for the serialized bitmap header
+
+
+def test_theme_images_fit_chrome_install_decode_budget():
+    manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
+    paths = list(manifest["theme"]["images"].values()) + list(manifest["icons"].values())
+    assert paths
+    for rel in paths:
+        with Image.open(ROOT / rel) as img:
+            width, height = img.size
+        decoded = width * height * 4
+        assert decoded + CHROME_DECODE_OVERHEAD_BYTES <= CHROME_MAX_DECODED_IMAGE_BYTES, (
+            f"{rel} is {width}x{height} = {decoded} bytes decoded; Chrome refuses to install images over "
+            f"{CHROME_MAX_DECODED_IMAGE_BYTES} bytes"
+        )
 
 
 def test_ntp_background_is_large_canvas_png():
@@ -102,9 +125,9 @@ def test_every_ntp_glow_fades_to_zero_without_a_visible_edge():
     assert len(masks) == len(NTP_GLOWS)
     for index, (mask, box) in enumerate(masks):
         px = mask.load()
-        left, top, right, bottom = (max(0, box[0]), max(0, box[1]), min(NTP_CANVAS[0], box[2]), min(NTP_CANVAS[1], box[3]))
-        border = [(x, y) for x in range(left, right) for y in (box[1], box[3] - 1) if 0 <= y < NTP_CANVAS[1]]
-        border += [(x, y) for y in range(top, bottom) for x in (box[0], box[2] - 1) if 0 <= x < NTP_CANVAS[0]]
+        left, top, right, bottom = (max(0, box[0]), max(0, box[1]), min(NTP_DESIGN_CANVAS[0], box[2]), min(NTP_DESIGN_CANVAS[1], box[3]))
+        border = [(x, y) for x in range(left, right) for y in (box[1], box[3] - 1) if 0 <= y < NTP_DESIGN_CANVAS[1]]
+        border += [(x, y) for y in range(top, bottom) for x in (box[0], box[2] - 1) if 0 <= x < NTP_DESIGN_CANVAS[0]]
         assert border, f"Glow {index} lies entirely outside the canvas"
         assert max(px[pos] for pos in border) == 0, f"Glow {index} is not zero on the edge of its box"
         row_y = (top + bottom) // 2

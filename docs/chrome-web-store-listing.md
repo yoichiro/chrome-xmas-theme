@@ -25,7 +25,7 @@
   Features:
   - Snowy twilight-blue window frame & inactive tabs (seamlessly tiled for 4K / ultrawide monitors)
   - Pine-green toolbar with subtle holly-berry & gold accents + high-contrast crimson omnibox
-  - Modern flat-vector New Tab Page artwork that shows the whole Christmas tree on a Full HD (1920x1080) screen and fills ultrawide (3440x1440) screens without a border
+  - Modern flat-vector New Tab Page artwork that shows the whole Christmas tree on a Full HD (1920x1080) screen and spreads across large (2560x1440) screens without a border
   - Pure Chrome Theme (Manifest V3) — zero permissions, zero background scripts, zero tracking
   ```
 
@@ -46,7 +46,7 @@
   主な特徴：
   - 4K／ウルトラワイド画面でも継ぎ目が出ない横シームレスな雪の夜空フレーム
   - ヒイラギの実テクスチャのモミの木ツールバー＆高コントラストな深紅アドレスバー
-  - フルHD（1920x1080）でクリスマスツリー全体が見え、ウルトラワイド（3440x1440）でも境目なく広がる新しいタブ背景
+  - フルHD（1920x1080）でクリスマスツリー全体が見え、大画面（2560x1440）でも境目なく広がる新しいタブ背景
   - 権限要求・バックグラウンド処理一切なしの純粋な Manifest V3 テーマ
   ```
 
@@ -66,3 +66,9 @@
    - Declare **Single purpose**: Browser theme customization.
    - Confirm **No user data is collected** (pure static theme, zero permissions).
 5. Click **Submit for review**.
+
+## 5. Check a Real Store Install Before Going Public
+
+"Load unpacked" skips the image checks that Chrome runs when it installs a package from the store,
+so a theme can load fine locally and still fail for every user (v1.0.1 did: "Could not decode image").
+Publish to **trusted testers** first, install the item from its store page, and only then publish to everyone.
