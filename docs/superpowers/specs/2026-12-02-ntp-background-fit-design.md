@@ -84,6 +84,34 @@ The owner, who uses large screens, rejected that look and approved a throwaway p
 - On screens wider than about 1920 the lantern sits at the bottom, near the horizontal center, instead of the left corner.
 - Screens narrower than 1664 still crop the lantern, and viewports shorter than about 850 crop the top of the tree (same as revision 1).
 
+## Revision 3 (2026-12-02): stay under Chrome's install-time image limit
+
+Version 1.0.1 shipped the 3440x1440 image and could not be installed from the store:
+"Could not decode image: 'theme_ntp_background.png'".
+
+**Cause.** When Chrome installs a package it decodes every image and refuses one whose decoded 32-bit bitmap
+is larger than `4096 * 4096` bytes (`kMaxImageCanvas` in `extensions/browser/image_sanitizer.cc`, enforced in
+`services/data_decoder/image_decoder_impl.cc`). That is about 4.19 million pixels.
+3440x1440 needs 19,814,400 bytes; the 1.0.0 image (2304x1296) needed 11,943,936.
+"Load unpacked" does not run this check, which is why local testing passed.
+
+**Design** (supersedes the shipped image size in revision 2; version becomes `1.0.2`)
+
+- The picture is still composed on the 3440x1440 design canvas, so the approved look does not change.
+- The shipped `images/theme_ntp_background.png` is the bottom-right `2880x1320` part of it: 15,206,400 bytes, about 9% under the limit.
+- The new left edge (320px) and top edge (48px) of the shipped image fade into `#450a0a`.
+  A 2560-wide window never shows that left strip, so 2560x1440 and smaller screens render exactly as in revision 2.
+- A test checks every image named in the manifest against the limit.
+
+**Accepted trade-off**
+
+- On 3440-wide screens the leftmost 560px show the fallback color, reached through the 320px fade (about 7% of users).
+
+**Still unverified**
+
+- The limit was read from Chromium's source and matches which versions installed and which did not, but the store install itself
+  cannot be reproduced locally. Install 1.0.2 from the store (trusted testers) before publishing it to everyone.
+
 ## Verification
 
 - `pytest` passes.
